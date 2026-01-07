@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Query Normalizer (MV3, local)",
+  "version": "0.1.0",
+  "description": "Normalize query parameters after page load for bookmarking/copying. Uses allowlist + protect list.",
+  "permissions": ["storage"],
+  "host_permissions": ["<all_urls>"],
+  "background": {
+    "service_worker": "sw.js"
+  },
+  "options_page": "options.html",
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content_script.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
