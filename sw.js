@@ -1,5 +1,3 @@
-const STORAGE_KEY = "config";
-
 const DEFAULT_CONFIG = {
   schemaVersion: 1,
   enabled: true,
@@ -78,19 +76,13 @@ const DEFAULT_CONFIG = {
   domainRules: []
 };
 
-function storageGet(key) {
-  return new Promise((resolve) => chrome.storage.sync.get(key, resolve));
-}
-function storageSet(obj) {
-  return new Promise((resolve) => chrome.storage.sync.set(obj, resolve));
-}
-
 chrome.runtime.onInstalled.addListener(async () => {
-  const data = await storageGet(STORAGE_KEY);
-  const cfg = data[STORAGE_KEY];
-
-  // 初回 or 壊れた設定は初期化（最小限）
-  if (!cfg || cfg.schemaVersion !== 1) {
-    await storageSet({ [STORAGE_KEY]: DEFAULT_CONFIG });
+  try {
+    const { config } = await chrome.storage.sync.get("config");
+    if (config == null) {
+      await chrome.storage.sync.set({ config: DEFAULT_CONFIG });
+    }
+  } catch (error) {
+    console.error("設定を初期化できませんでした。", error);
   }
 });

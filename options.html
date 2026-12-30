@@ -1,5 +1,5 @@
 <!doctype html>
-<html>
+<html lang="ja">
 <head>
   <meta charset="utf-8" />
   <title>Query Normalizer Options</title>
@@ -19,6 +19,7 @@
 </head>
 <body>
   <h1>Query Normalizer Options</h1>
+  <p>ドメイン名やキー名を含む設定は、Chrome の同期が有効な場合、ほかの端末にも同期されます。</p>
 
   <div class="row bar">
     <label><input type="checkbox" id="enabled" /> 有効</label>
@@ -28,21 +29,22 @@
         <option value="case_insensitive">case_insensitive</option>
       </select>
     </label>
-    <button id="save">保存</button>
-    <span class="status" id="status"></span>
+    <button id="save" disabled>保存</button>
+    <span class="status" id="status" role="status"></span>
   </div>
 
   <hr />
 
   <div class="row">
-    <h2>グローバル削除 allowlist（1行に1キー）</h2>
-    <div class="muted">ここに書いたキーだけを削除します（保護リストにあるキーは削除されません）。</div>
+    <h2><label for="globalRemoveAllowlist">グローバル削除 allowlist（1行に1キー）</label></h2>
+    <div class="muted">ページの読み込み後に指定したキーを削除します。最初のアクセスには元の URL が使われます。<br/>
+      署名を壊さないよう、sig、signature、X-Amz-Signature、X-Goog-Signature のいずれかがある URL は変更しません。</div>
     <textarea id="globalRemoveAllowlist"></textarea>
   </div>
 
   <div class="row">
-    <h2>グローバル保護リスト（1行に1キー）</h2>
-    <div class="muted">ここに書いたキーは絶対に削除しません。</div>
+    <h2><label for="globalProtectList">グローバル保護リスト（1行に1キー）</label></h2>
+    <div class="muted">ドメイン別の削除ルールよりも、このリストの保護を優先します。</div>
     <textarea id="globalProtectList"></textarea>
   </div>
 
@@ -58,10 +60,11 @@
     <div id="rules"></div>
 
     <div class="bar" style="margin-top: 10px;">
-      <button id="addRule">ルール追加</button>
+      <button id="addRule" disabled>ルール追加</button>
     </div>
   </div>
 
+  <script src="config.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

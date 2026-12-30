@@ -1,49 +1,14 @@
-const STORAGE_KEY = "config";
-
-function storageGet(key) {
-  return new Promise((resolve) => chrome.storage.sync.get(key, resolve));
-}
-function storageSet(obj) {
-  return new Promise((resolve) => chrome.storage.sync.set(obj, resolve));
-}
+const saveButton = document.getElementById("save");
+const addButton = document.getElementById("addRule");
+const statusText = document.getElementById("status");
+let rules = [];
 
 function normalizeListFromTextarea(text) {
-  const lines = String(text || "")
-    .split("\n")
-    .map((s) => s.trim())
-    .filter(Boolean);
-
-  const out = [];
-  const seen = new Set();
-  for (const s of lines) {
-    if (!seen.has(s)) {
-      seen.add(s);
-      out.push(s);
-    }
-  }
-  return out;
+  return [...new Set(text.split("\n").map(key => key.trim()).filter(Boolean))];
 }
 
-function isHostnameLike(host) {
-  const s = String(host || "").trim();
-  if (!s) return false;
-  if (s.length > 253) return false;
-  if (s.includes("/") || s.includes(":") || s.includes("@")) return false; // scheme/port/userinfo禁止
-  // 最低限「ドットを含む」くらいは要求（PSLは見ない方針）
-  if (!s.includes(".")) return false;
-
-  // 簡易チェック：ラベル
-  const labels = s.split(".");
-  for (const label of labels) {
-    if (!label) return false;
-    if (label.length > 63) return false;
-    if (!/^[a-zA-Z0-9-]+$/.test(label)) return false;
-    if (label.startsWith("-") || label.endsWith("-")) return false;
-  }
-  return true;
-}
-
-function renderRules(rules) {
+function renderRules() {
+  statusText.textContent = "";
   const root = document.getElementById("rules");
   root.innerHTML = "";
 
@@ -53,6 +18,7 @@ function renderRules(rules) {
 
     const host = document.createElement("input");
     host.type = "text";
+    host.setAttribute("aria-label", `ルール ${idx + 1} のホスト名`);
     host.placeholder = "example.com";
     host.value = rule.host || "";
 
@@ -69,6 +35,7 @@ function renderRules(rules) {
     include.appendChild(span);
 
     const mode = document.createElement("select");
+    mode.setAttribute("aria-label", `ルール ${idx + 1} のモード`);
     ["inherit", "bypass", "custom"].forEach((m) => {
       const opt = document.createElement("option");
       opt.value = m;
@@ -81,7 +48,7 @@ function renderRules(rules) {
     del.textContent = "削除";
     del.addEventListener("click", () => {
       rules.splice(idx, 1);
-      renderRules(rules);
+      renderRules();
     });
 
     host.addEventListener("input", () => (rule.host = host.value));
@@ -98,61 +65,59 @@ function renderRules(rules) {
 }
 
 async function load() {
-  const data = await storageGet(STORAGE_KEY);
-  const cfg = data[STORAGE_KEY];
-
-  document.getElementById("enabled").checked = cfg?.enabled !== false;
-  document.getElementById("keyMatch").value = cfg?.keyMatch === "case_insensitive" ? "case_insensitive" : "case_sensitive";
-
-  document.getElementById("globalRemoveAllowlist").value = (cfg?.globalRemoveAllowlist || []).join("\n");
-  document.getElementById("globalProtectList").value = (cfg?.globalProtectList || []).join("\n");
-
-  const rules = Array.isArray(cfg?.domainRules) ? cfg.domainRules : [];
-  window.__rules = rules;
-  renderRules(window.__rules);
+  const config = await getConfig();
+  document.getElementById("enabled").checked = config.enabled !== false;
+  document.getElementById("keyMatch").value = config.keyMatch === "case_insensitive" ? "case_insensitive" : "case_sensitive";
+  document.getElementById("globalRemoveAllowlist").value = config.globalRemoveAllowlist.join("\n");
+  document.getElementById("globalProtectList").value = config.globalProtectList.join("\n");
+  rules = config.domainRules;
+  renderRules();
+  saveButton.disabled = false;
+  addButton.disabled = false;
 }
 
 async function save() {
-  const enabled = document.getElementById("enabled").checked;
-  const keyMatch = document.getElementById("keyMatch").value === "case_insensitive" ? "case_insensitive" : "case_sensitive";
+  const domainRules = rules.map(rule => ({
+    ...rule,
+    host: rule.host.trim().toLowerCase(),
+    includeSubdomains: rule.includeSubdomains === true,
+    mode: ["bypass", "custom"].includes(rule.mode) ? rule.mode : "inherit"
+  }));
+  const invalid = domainRules.findIndex(rule => !isHostnameLike(rule.host));
+  if (invalid !== -1) {
+    statusText.textContent = `ルール ${invalid + 1} のホスト名を確認してください（例: example.com）。保存していません。`;
+    document.querySelectorAll('#rules input[type="text"]')[invalid].focus();
+    return;
+  }
 
-  const globalRemoveAllowlist = normalizeListFromTextarea(document.getElementById("globalRemoveAllowlist").value);
-  const globalProtectList = normalizeListFromTextarea(document.getElementById("globalProtectList").value);
-
-  // domainRulesの最低限バリデーション
-  const domainRules = (window.__rules || [])
-    .map((r) => ({
-      host: String(r.host || "").trim().toLowerCase(),
-      includeSubdomains: r.includeSubdomains === true,
-      mode: (r.mode === "bypass" || r.mode === "custom" || r.mode === "inherit") ? r.mode : "inherit",
-      mergeStrategy: (r.mergeStrategy === "extend") ? "extend" : "override",
-      removeAllowlist: Array.isArray(r.removeAllowlist) ? r.removeAllowlist : undefined,
-      protectList: Array.isArray(r.protectList) ? r.protectList : undefined
-    }))
-    .filter((r) => isHostnameLike(r.host));
-
-  const newCfg = {
+  const config = {
     schemaVersion: 1,
-    enabled,
-    keyMatch,
-    globalRemoveAllowlist,
-    globalProtectList,
+    enabled: document.getElementById("enabled").checked,
+    keyMatch: document.getElementById("keyMatch").value === "case_insensitive" ? "case_insensitive" : "case_sensitive",
+    globalRemoveAllowlist: normalizeListFromTextarea(document.getElementById("globalRemoveAllowlist").value),
+    globalProtectList: normalizeListFromTextarea(document.getElementById("globalProtectList").value),
     domainRules
   };
 
-  await storageSet({ [STORAGE_KEY]: newCfg });
-
-  const status = document.getElementById("status");
-  status.textContent = "保存しました";
-  setTimeout(() => (status.textContent = ""), 1200);
+  saveButton.disabled = true;
+  statusText.textContent = "保存中…";
+  try {
+    await chrome.storage.sync.set({ config });
+    statusText.textContent = "保存しました";
+  } catch (error) {
+    statusText.textContent = saveErrorMessage(error);
+  } finally {
+    saveButton.disabled = false;
+  }
 }
 
-document.getElementById("addRule").addEventListener("click", () => {
-  window.__rules = window.__rules || [];
-  window.__rules.push({ host: "", includeSubdomains: true, mode: "bypass" });
-  renderRules(window.__rules);
+addButton.addEventListener("click", () => {
+  rules.push({ host: "", includeSubdomains: false, mode: "bypass" });
+  renderRules();
 });
 
-document.getElementById("save").addEventListener("click", save);
-
-load().catch(() => {});
+document.addEventListener("input", () => { statusText.textContent = ""; });
+saveButton.addEventListener("click", save);
+load().catch(error => {
+  statusText.textContent = `設定の読み込みに失敗しました。${error.message}`;
+});

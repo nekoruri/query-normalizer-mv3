@@ -1,5 +1,5 @@
 <!doctype html>
-<html>
+<html lang="ja">
 <head>
   <meta charset="utf-8" />
   <title>Query Normalizer</title>
@@ -7,7 +7,8 @@
     body { font-family: system-ui, sans-serif; margin: 12px; width: 360px; }
     .row { margin: 10px 0; }
     .muted { color: #555; font-size: 12px; line-height: 1.4; }
-    .kv { font-size: 13px; }
+    .kv { font-size: 13px; overflow-wrap: anywhere; }
+    #currentUrl { display: block; max-height: 100px; overflow: auto; }
     .kv b { display: inline-block; width: 92px; }
     input[type="text"] { width: 100%; box-sizing: border-box; }
     button { padding: 6px 10px; }
@@ -20,9 +21,9 @@
 </head>
 <body>
   <div class="row bar">
-    <label><input type="checkbox" id="enabled" /> 有効</label>
+    <label><input type="checkbox" id="enabled" disabled /> 有効</label>
     <button id="openOptions">オプション</button>
-    <span id="status" class="status"></span>
+    <span id="status" class="status" role="status"></span>
   </div>
 
   <div class="row">
@@ -35,29 +36,31 @@
 
   <div class="row">
     <div class="muted">
-      ここで指定した host にルールを追加します。サブドメインまで含めたい場合は host を親側にして includeSubdomains をONにしてください（例: <code>example.com</code>）。
+      除外するホストを指定してください。Chrome の同期が有効な場合、ホスト名も同期されます。
     </div>
   </div>
 
   <div class="row">
-    <label class="muted">host（hostname）</label>
+    <label for="hostInput" class="muted">ホスト名</label>
     <input type="text" id="hostInput" placeholder="example.com" />
   </div>
 
   <div class="row bar">
-    <label><input type="checkbox" id="includeSubdomains" /> includeSubdomains</label>
+    <label><input type="checkbox" id="includeSubdomains" /> サブドメインも含める</label>
   </div>
 
   <div class="row bar">
-    <button id="addBypass">このhostを bypass に追加/更新</button>
-    <button id="removeApplied">適用中ルールを削除</button>
+    <button id="addBypass" disabled>除外ルールを追加・更新</button>
+    <button id="removeApplied" disabled>適用中ルールを削除</button>
   </div>
 
   <div class="row bar">
-    <button id="copyUrl">正規化URLをコピー</button>
-    <span id="warn" class="warn"></span>
+    <button id="copyUrl" disabled>現在の URL をコピー</button>
+    <span class="muted">認証情報などが残る場合があります。共有前に URL を確認してください。</span>
+    <span id="warn" class="warn" role="alert"></span>
   </div>
 
+  <script src="config.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>
