@@ -17,7 +17,7 @@ Chrome Manifest V3 の拡張で、JavaScript と HTML をそのまま読み込�
 | --- | --- |
 | `manifest.json` | 権限、自動実行の対象、スクリプトの読み込み順、バージョン |
 | `sw.js` | インストール・更新時に、保存済みの設定がない場合だけ初期値を保存 |
-| `config.js` | 設定の読み込みと検証、ホスト名の判定、最長一致のルール選択 |
+| `config.js` | 設定の読み込み・検証・更新、ホスト名の判定、最長一致のルール選択 |
 | `content_script.js` | `document_idle` で非表示なら初回表示を待ち、クエリを一度だけ処理 |
 | `popup.html`、`popup.js` | 現在のタブの URL 表示・コピー、有効状態と除外ルールの変更 |
 | `options.html`、`options.js` | グローバル設定とドメイン別ルールの編集・保存 |
@@ -46,6 +46,7 @@ git diff --check
 ```
 
 - 正規化の挙動を変えたら、[test/content_script.test.cjs](test/content_script.test.cjs) に回帰テストを追加する。テストでは Chrome API と履歴を模擬している。
+- 設定の保存やルールの編集を変えたら、[test/settings.test.cjs](test/settings.test.cjs) でオプションとポップアップの両方を確認する。
 - 画面や権限を変えたら、一時プロファイルの Chrome または Chromium で確認する。除外の追加・削除、保存失敗時の表示、表示後に URL が変わった場合のコピー中止など、変更箇所に応じて試す。
 - 現在はデベロッパー モードで使用する。ZIP の直下に `manifest.json`、必要な HTML と JavaScript、`LICENSE` を入れる。生成した ZIP はコミットしない。
 - push、PR 作成、マージは依頼された範囲で行う。マージ前に対象ブランチ、差分、テスト結果、GitHub のチェック状況を確認する。

@@ -3,10 +3,30 @@ const addBypass = document.getElementById("addBypass");
 const removeApplied = document.getElementById("removeApplied");
 const copyUrl = document.getElementById("copyUrl");
 const hostInput = document.getElementById("hostInput");
+const includeSubdomains = document.getElementById("includeSubdomains");
 const statusText = document.getElementById("status");
 const warning = document.getElementById("warn");
 let displayedUrl = "";
 let appliedRule = null;
+let rules = [];
+
+function updateSubdomains() {
+  const host = normalizeHost(hostInput.value);
+  const rule = rules.find(r => normalizeHost(r.host) === host);
+  includeSubdomains.checked = rule?.includeSubdomains === true;
+}
+
+function editableRule(domainRules, host) {
+  const matches = domainRules.filter(rule => normalizeHost(rule.host) === host);
+  if (matches.length > 1) throw new Error("ホスト名が重複しています。オプションでルールを整理してください。");
+  const displayed = rules.find(rule => normalizeHost(rule.host) === host);
+  if (snapshot(displayed) !== snapshot(matches[0])) {
+    throw new Error("別の画面でルールが変更されました。最新の設定を確認してください。");
+  }
+  return matches[0];
+}
+
+hostInput.addEventListener("input", updateSubdomains);
 
 async function getActiveUrl() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -15,13 +35,15 @@ async function getActiveUrl() {
 
 function render(config) {
   const hostname = displayedUrl ? new URL(displayedUrl).hostname : "";
-  appliedRule = pickDomainRule(hostname, config.domainRules);
+  rules = config.domainRules;
+  appliedRule = pickDomainRule(hostname, rules);
   document.getElementById("currentUrl").textContent = displayedUrl || "このページでは取得できません";
   document.getElementById("hostname").textContent = hostname || "-";
   document.getElementById("appliedRule").textContent = appliedRule
     ? `${appliedRule.mode || "inherit"} / ${appliedRule.host}（${appliedRule.includeSubdomains ? "サブドメイン含む" : "完全一致"}）`
     : "（なし）";
   if (!hostInput.value) hostInput.value = hostname;
+  updateSubdomains();
   copyUrl.disabled = !displayedUrl;
   enabled.checked = config.enabled !== false;
   enabled.disabled = false;
@@ -40,9 +62,7 @@ async function saveChange(change, message) {
   statusText.textContent = "";
   enabled.disabled = addBypass.disabled = removeApplied.disabled = true;
   try {
-    const config = await getConfig();
-    change(config);
-    await chrome.storage.sync.set({ config });
+    const config = await updateConfig(change);
     render(config);
     statusText.textContent = message;
   } catch (error) {
@@ -69,28 +89,27 @@ document.getElementById("openOptions").addEventListener("click", () => {
 });
 
 addBypass.addEventListener("click", () => {
-  const host = hostInput.value.trim().toLowerCase();
+  const host = normalizeHost(hostInput.value);
   if (!isHostnameLike(host)) {
     statusText.textContent = "";
     warning.textContent = "ホスト名を確認してください（例: example.com）。";
     hostInput.focus();
     return;
   }
-  const includeSubdomains = document.getElementById("includeSubdomains").checked;
+  const rule = { host, includeSubdomains: includeSubdomains.checked, mode: "bypass" };
   saveChange(config => {
-    const rule = { host, includeSubdomains, mode: "bypass" };
-    const existing = config.domainRules.find(r => r.host.trim().toLowerCase() === host);
+    const existing = editableRule(config.domainRules, host);
     if (existing) Object.assign(existing, rule);
     else config.domainRules.push(rule);
   }, "除外ルールを保存しました");
 });
 
 removeApplied.addEventListener("click", () => {
-  const host = appliedRule.host;
+  const host = normalizeHost(appliedRule.host);
   saveChange(config => {
-    const index = config.domainRules.findIndex(rule => rule.host === host);
-    if (index < 0) throw new Error("適用中のルールが変更されました。");
-    config.domainRules.splice(index, 1);
+    const existing = editableRule(config.domainRules, host);
+    if (!existing) throw new Error("適用中のルールが変更されました。");
+    config.domainRules.splice(config.domainRules.indexOf(existing), 1);
   }, "削除しました");
 });
 

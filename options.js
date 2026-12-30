@@ -2,6 +2,7 @@ const saveButton = document.getElementById("save");
 const addButton = document.getElementById("addRule");
 const statusText = document.getElementById("status");
 let rules = [];
+let savedSnapshot;
 
 function normalizeListFromTextarea(text) {
   return [...new Set(text.split("\n").map(key => key.trim()).filter(Boolean))];
@@ -66,6 +67,7 @@ function renderRules() {
 
 async function load() {
   const config = await getConfig();
+  savedSnapshot = snapshot(config);
   document.getElementById("enabled").checked = config.enabled !== false;
   document.getElementById("keyMatch").value = config.keyMatch === "case_insensitive" ? "case_insensitive" : "case_sensitive";
   document.getElementById("globalRemoveAllowlist").value = config.globalRemoveAllowlist.join("\n");
@@ -79,14 +81,21 @@ async function load() {
 async function save() {
   const domainRules = rules.map(rule => ({
     ...rule,
-    host: rule.host.trim().toLowerCase(),
+    host: normalizeHost(rule.host),
     includeSubdomains: rule.includeSubdomains === true,
     mode: ["bypass", "custom"].includes(rule.mode) ? rule.mode : "inherit"
   }));
-  const invalid = domainRules.findIndex(rule => !isHostnameLike(rule.host));
-  if (invalid !== -1) {
-    statusText.textContent = `ルール ${invalid + 1} のホスト名を確認してください（例: example.com）。保存していません。`;
-    document.querySelectorAll('#rules input[type="text"]')[invalid].focus();
+  const hosts = new Map();
+  for (const [index, { host }] of domainRules.entries()) {
+    if (!isHostnameLike(host)) {
+      statusText.textContent = `ルール ${index + 1} のホスト名を確認してください（例: example.com）。保存していません。`;
+    } else if (hosts.has(host)) {
+      statusText.textContent = `ルール ${hosts.get(host)} と ${index + 1} のホスト名が重複しています。保存していません。`;
+    } else {
+      hosts.set(host, index + 1);
+      continue;
+    }
+    document.querySelectorAll('#rules input[type="text"]')[index].focus();
     return;
   }
 
@@ -102,7 +111,13 @@ async function save() {
   saveButton.disabled = true;
   statusText.textContent = "保存中…";
   try {
-    await chrome.storage.sync.set({ config });
+    const saved = await updateConfig(current => {
+      if (snapshot(current) !== savedSnapshot) {
+        throw new Error("別の画面で設定が変更されました。入力内容を控えてから、このページを再読み込みしてください。");
+      }
+      Object.assign(current, config);
+    });
+    savedSnapshot = snapshot(saved);
     statusText.textContent = "保存しました";
   } catch (error) {
     statusText.textContent = saveErrorMessage(error);
