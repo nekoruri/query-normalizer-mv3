@@ -1,11 +1,20 @@
 async function main() {
+  if (!location.search) return;
+
+  // SPA が待機中に移動した先の URL を書き換えない。
+  const initialHref = location.href;
+  while (document.hidden) {
+    await new Promise(resolve => {
+      document.addEventListener("visibilitychange", resolve, { once: true });
+    });
+    if (location.href !== initialHref) return;
+  }
+
   const config = await getConfig();
-  if (config.enabled === false) return;
+  const currentHref = location.href;
+  if (config.enabled === false || currentHref !== initialHref) return;
 
-  // 設定の取得中にページが消した値を書き戻さないよう、ここで URL を読む。
-  const url = new URL(location.href);
-  if (!url.search) return;
-
+  const url = new URL(currentHref);
   const rule = pickDomainRule(url.hostname, config.domainRules);
   if (rule?.mode === "bypass") return;
 

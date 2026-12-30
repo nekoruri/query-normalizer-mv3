@@ -17,8 +17,10 @@ const defaults = {
   domainRules: []
 };
 
-async function normalize(query, settings = {}, nextUrl) {
-  const location = { href: base + query };
+function openPage(query, { hidden = false, settings = {}, nextUrl } = {}) {
+  const location = new URL(base + query);
+  const document = Object.assign(new EventTarget(), { hidden });
+  let reads = 0;
   const writes = [];
   const history = {
     state: { page: 2 },
@@ -26,13 +28,71 @@ async function normalize(query, settings = {}, nextUrl) {
   };
   const sync = {
     async get() {
+      reads++;
       if (nextUrl) location.href = nextUrl;
       return { config: { ...defaults, ...settings } };
     }
   };
-  await vm.runInNewContext(script, { URL, location, history, chrome: { storage: { sync } } });
-  return writes;
+  const done = vm.runInNewContext(script, { URL, document, location, history, chrome: { storage: { sync } } });
+  return {
+    done, location, writes,
+    get reads() { return reads; },
+    setHidden(value) {
+      document.hidden = value;
+      document.dispatchEvent(new Event("visibilitychange"));
+    }
+  };
 }
+
+async function normalize(query, settings = {}, nextUrl) {
+  const page = openPage(query, { settings, nextUrl });
+  await page.done;
+  return page.writes;
+}
+
+test("クエリが空なら設定を取得しない", async () => {
+  for (const query of ["", "?", "#?ref=1"]) {
+    const page = openPage(query);
+    await page.done;
+    assert.equal(page.reads, 0);
+    assert.deepEqual(page.writes, []);
+  }
+});
+
+test("非表示のタブでは初回表示時に一度だけ設定を取得して URL を変更する", async () => {
+  const page = openPage("?ref=1", { hidden: true });
+  assert.equal(page.reads, 0);
+  assert.deepEqual(page.writes, []);
+  page.setHidden(false);
+  await page.done;
+  page.setHidden(true);
+  page.setHidden(false);
+  assert.equal(page.reads, 1);
+  assert.deepEqual(page.writes, [{ state: { page: 2 }, url: base }]);
+});
+
+test("初回表示までに URL が変わったら設定を取得せず、移動先のクエリを残す", async () => {
+  const page = openPage("?ref=1", { hidden: true });
+  page.location.href = base + "next?ref=2";
+  page.setHidden(false);
+  await page.done;
+  assert.equal(page.reads, 0);
+  assert.deepEqual(page.writes, []);
+});
+
+test("初回表示までに追加された除外ルールを適用する", async () => {
+  const settings = { domainRules: [] };
+  const page = openPage("?ref=1", { hidden: true, settings });
+  settings.domainRules = [{ host: "example.test", includeSubdomains: true, mode: "bypass" }];
+  page.setHidden(false);
+  await page.done;
+  assert.equal(page.reads, 1);
+  assert.deepEqual(page.writes, []);
+});
+
+test("設定取得中にフラグメントだけが変わってもクエリを削除しない", async () => {
+  assert.deepEqual(await normalize("?ref=1#old", {}, base + "?ref=1#new"), []);
+});
 
 test("設定取得中にページが消したクエリとフラグメントを復元しない", async () => {
   const writes = await normalize("?utm_source=a&state=old#old", {}, base + "next");
