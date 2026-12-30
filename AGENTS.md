@@ -18,7 +18,7 @@ Chrome Manifest V3 の拡張で、JavaScript と HTML をそのまま読み込�
 | `manifest.json` | 権限、自動実行の対象、スクリプトの読み込み順、バージョン |
 | `sw.js` | インストール・更新時に、保存済みの設定がない場合だけ初期値を保存 |
 | `config.js` | 設定の読み込みと検証、ホスト名の判定、最長一致のルール選択 |
-| `content_script.js` | `document_idle` でクエリを処理し、現在の履歴を更新 |
+| `content_script.js` | `document_idle` で非表示なら初回表示を待ち、クエリを一度だけ処理 |
 | `popup.html`、`popup.js` | 現在のタブの URL 表示・コピー、有効状態と除外ルールの変更 |
 | `options.html`、`options.js` | グローバル設定とドメイン別ルールの編集・保存 |
 
@@ -27,7 +27,8 @@ Chrome Manifest V3 の拡張で、JavaScript と HTML をそのまま読み込�
 
 ## 実装で守ること
 
-- ページが消した情報を復元しないよう、設定の取得後に現在の URL を読む。URL を変えるときだけ `history.replaceState` を呼び、既存の `history.state` を渡す。
+- クエリが空なら設定を取得しない。非表示のタブでは初回表示まで設定の取得を待つ。表示時と設定取得後に URL を確認し、処理開始時と異なれば中止する。
+- 設定取得後の URL を使い、変更するときだけ `history.replaceState` に既存の `history.state` を渡す。
 - 残すクエリの表記、順序、重複、フラグメントを保つ。`URLSearchParams` でクエリ全体を再生成すると `%20` が `+` に変わる。
 - ドメイン別の `override` は削除リストだけを置き換える。`extend` は削除対象を追加する。どちらでもグローバル保護を優先し、署名キーがあれば URL 全体を維持する。
 - 設定は `chrome.storage.sync` の `config` に保存する。形式を変えるときは既存の設定を引き継ぐ。読み込み失敗を初回起動とみなさず、保存・コピーの成功は処理の完了後にだけ表示する。

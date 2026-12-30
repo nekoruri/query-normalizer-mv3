@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Query Normalizer (MV3)",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Normalize query parameters after page load for bookmarking/copying. Uses allowlist + protect list.",
   "permissions": ["storage", "activeTab"],
   "background": {
@@ -14,7 +14,7 @@
   },
   "content_scripts": [
     {
-      "matches": ["http://*/*", "https://*/*"],
+      "matches": ["http://*/*?*", "https://*/*?*"],
       "js": ["config.js", "content_script.js"],
       "run_at": "document_idle"
     }
